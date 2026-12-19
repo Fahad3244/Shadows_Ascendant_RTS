@@ -253,7 +253,7 @@ public class OverthrowController : MonoBehaviour
             amount = dmg,
             attackerReference = FirstAttacker(),
             type = DamageType.Normal,
-            attackType = AttackType.Attack
+            attackType = AttackType.Attachment
         });
     }
 
