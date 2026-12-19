@@ -595,7 +595,7 @@ public class EnemyBase : MonoBehaviour
 		{
 			if (AttachedCount == 0) return "idle (no attackers)";
 			if (IsStunned) return "PAUSED (stunned)";
-			return "running " + _attachedTimer.ToString("F1") + "/" + shakeOffDelay.ToString("F0");
+			return "running " + _attachedTimer.ToString("F1") + "/" + OverthrowSettings.Active.countdownSeconds.ToString("F1");
 		}
 	}
 
@@ -692,20 +692,23 @@ public class EnemyBase : MonoBehaviour
 		if (_myAttachableSelf.OverthrowEligible)
 		{
 			_attachedTimer += Time.deltaTime;
-			if (_attachedTimer >= shakeOffDelay) _telegraphTimer = shakeOffTelegraph;
+			OverthrowSettings os = OverthrowSettings.Active;
+			float warn = Mathf.Min(os.warningRemainingSeconds, os.countdownSeconds);
+			if (_attachedTimer >= os.countdownSeconds - warn) _telegraphTimer = warn;
 		}
 		else _attachedTimer = 0f;
 	}
 
 	private void PerformShakeOff()
 	{
+		OverthrowSettings os = OverthrowSettings.Active;
 		foreach (UnitAgent troop in _myAttachableSelf.GetAllAttachedUnits())
 		{
 			if (troop == null) continue;
 			Vector3 dir = troop.transform.position - transform.position;
 			dir.y = 0f;
 			if (dir.sqrMagnitude < 0.01f) dir = transform.forward;
-			troop.GetThrown(dir.normalized, throwDamage, knockbackDistance, troopStunTime, transform);
+			troop.GetThrown(dir.normalized, os.throwDamage, os.throwKnockback, os.throwStun, transform);
 		}
 	}
 
