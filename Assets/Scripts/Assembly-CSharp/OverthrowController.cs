@@ -1,0 +1,159 @@
+using System;
+using UnityEngine;
+
+public enum OverthrowState { None, AwaitingRecovery, Countdown, Warning, Cancelled, Resolved }
+
+// One Overthrow countdown per target. Auto-added to every EnemyBase.
+[DisallowMultipleComponent]
+public class OverthrowController : MonoBehaviour
+{
+    public static event Action<OverthrowController> Started;
+    public static event Action<OverthrowController> WarningStarted;
+    public static event Action<OverthrowController> Cancelled;
+    public static event Action<OverthrowController> Resolved;
+
+    public OverthrowState State { get; private set; } = OverthrowState.None;
+    public float Remaining { get; private set; }
+    public float FirstAttachTime { get; private set; }
+    public int AttackerCount => _target != null ? _target.AttachedCount : 0;
+
+    private AttachableTarget _target;
+    private EnemyBase _enemy;
+    private Health _health;
+    private float _cooldownUntil;
+    private bool _glowOn;
+
+    private void Awake()
+    {
+        _target = GetComponent<AttachableTarget>();
+        _enemy = GetComponent<EnemyBase>();
+        _health = GetComponent<Health>();
+    }
+
+    private void OnDisable() { Reset(true); }
+
+    private bool Overthrowable()
+    {
+        if (_target == null || _enemy == null) return false;
+        if (!_enemy.CanShakeOff || !_enemy.CanBeOverthrown) return false;
+        if (_enemy.State == EnemyBase.EnemyState.Dead) return false;
+        return _health == null || !_health.IsDead;
+    }
+
+    private void Update()
+    {
+        if (_target == null || _enemy == null) return;
+        int n = _target.AttachedCount;
+
+        if (State == OverthrowState.None)
+        {
+            if (n > 0 && Time.time >= _cooldownUntil && Overthrowable()) Begin(n);
+            return;
+        }
+        Tick(n);
+    }
+
+    private void Begin(int n)
+    {
+        OverthrowSettings s = OverthrowSettings.Active;
+        Remaining = s.countdownSeconds;
+        FirstAttachTime = Time.time;
+        State = _enemy.IsStunned ? OverthrowState.AwaitingRecovery : OverthrowState.Countdown;
+        AttachmentLog.Add("OVERTHROW start on " + name + " (" + n + " attackers)" + (State == OverthrowState.AwaitingRecovery ? " [waits for stun recovery]" : ""));
+        Started?.Invoke(this);
+    }
+
+    private void Tick(int n)
+    {
+        if (n == 0) { Cancel("all attackers detached"); return; }
+        if (!Overthrowable()) { Cancel("target can no longer be overthrown"); return; }
+
+        if (_enemy.IsStunned)
+        {
+            if (State != OverthrowState.AwaitingRecovery)
+            {
+                State = OverthrowState.AwaitingRecovery;
+                ClearGlow();
+                AttachmentLog.Add("OVERTHROW paused on " + name + " (stunned)");
+            }
+            return;
+        }
+        if (State == OverthrowState.AwaitingRecovery)
+        {
+            State = OverthrowState.Countdown;
+            AttachmentLog.Add("OVERTHROW resumed on " + name + " (" + Remaining.ToString("F1") + "s left)");
+        }
+
+        Remaining -= Time.deltaTime;
+
+        OverthrowSettings s = OverthrowSettings.Active;
+        float warnAt = Mathf.Min(s.warningRemainingSeconds, s.countdownSeconds);
+        if (State == OverthrowState.Countdown && Remaining <= warnAt)
+        {
+            State = OverthrowState.Warning;
+            AttachmentLog.Add("OVERTHROW WARNING on " + name);
+            WarningStarted?.Invoke(this);
+        }
+        if (State == OverthrowState.Warning)
+        {
+            _glowOn = true;
+            _enemy.WarningGlow((Mathf.Sin(Time.time * 18f) + 1f) * 0.5f);
+        }
+        if (Remaining <= 0f) Resolve();
+    }
+
+    private void Cancel(string reason)
+    {
+        State = OverthrowState.Cancelled;
+        AttachmentLog.Add("OVERTHROW cancelled on " + name + " (" + reason + ")");
+        Cancelled?.Invoke(this);
+        Reset(false);
+    }
+
+    private void Resolve()
+    {
+        State = OverthrowState.Resolved;   // set first: resolves only once
+        ClearGlow();
+        OverthrowSettings s = OverthrowSettings.Active;
+        int thrown = 0;
+        foreach (UnitAgent troop in _target.GetAllAttachedUnits())   // live snapshot: recalled troops are not in it
+        {
+            if (troop == null || troop.CurrentStateEnum == UnitState.Dead) continue;
+            Vector3 dir = troop.transform.position - transform.position;
+            dir.y = 0f;
+            if (dir.sqrMagnitude < 0.01f) dir = transform.forward;
+            troop.GetThrown(dir.normalized, s.throwDamage, s.throwKnockback, s.throwStun, transform);
+            thrown++;
+        }
+        AttachmentLog.Add("OVERTHROW resolved on " + name + " (threw " + thrown + ")");
+        Resolved?.Invoke(this);
+        Reset(false);
+        _cooldownUntil = Time.time + s.postResolveCooldown;
+    }
+
+    private void ClearGlow()
+    {
+        if (!_glowOn) return;
+        _glowOn = false;
+        if (_enemy != null) _enemy.ClearWarningGlow();
+    }
+
+    private void Reset(bool quiet)
+    {
+        ClearGlow();
+        State = OverthrowState.None;
+        Remaining = 0f;
+    }
+
+    public string Describe()
+    {
+        OverthrowSettings s = OverthrowSettings.Active;
+        switch (State)
+        {
+            case OverthrowState.AwaitingRecovery: return "PAUSED (stunned) " + Remaining.ToString("F1") + "s left";
+            case OverthrowState.Countdown: return "running " + (s.countdownSeconds - Remaining).ToString("F1") + "/" + s.countdownSeconds.ToString("F1");
+            case OverthrowState.Warning: return "WARNING " + Remaining.ToString("F1") + "s left";
+            default: return AttackerCount == 0 ? "idle (no attackers)" : "ready";
+        }
+    }
+}

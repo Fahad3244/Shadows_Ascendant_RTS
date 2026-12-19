@@ -170,6 +170,8 @@ public class EnemyBase : MonoBehaviour
 		_anim = GetComponentInChildren<Animator>();
 		if (_anim != null && _anim.runtimeAnimatorController != null)
 			foreach (AnimatorControllerParameter p in _anim.parameters) _animParams.Add(p.name);
+		Overthrow = GetComponent<OverthrowController>();
+		if (Overthrow == null) Overthrow = gameObject.AddComponent<OverthrowController>();
 	}
 
 	private void Update()
@@ -201,7 +203,6 @@ public class EnemyBase : MonoBehaviour
 		UpdateWindUp();
 		UpdateAnimSpeed();
 		HandleStateMachine();
-		HandleShakeOff();
 	}
 
 	private void HandleStateMachine()
@@ -587,16 +588,26 @@ public class EnemyBase : MonoBehaviour
 	public int AttachedCount => _myAttachableSelf != null ? _myAttachableSelf.GetAllAttachedUnits().Count : 0;
 	public int FrontCount => _myAttachableSelf != null ? _myAttachableSelf.FrontCount : 0;
 	public int Capacity => _myAttachableSelf != null ? _myAttachableSelf.MaxSlots : 0;
+	public bool CanShakeOff => canShakeOff;
+	public OverthrowController Overthrow { get; private set; }
+
+	public void WarningGlow(float k)
+	{
+		_telegraphTimer = 1f;   // the warning owns the tint, the wind-up tint backs off
+		SetGlow(Color.Lerp(Color.white, telegraphColor, k));
+	}
+
+	public void ClearWarningGlow()
+	{
+		_telegraphTimer = -1f;
+		EndGlow();
+	}
+
 	public bool CanStartOverthrow => currentState != EnemyState.Dead && !IsStunned;
 
 	public string OverthrowTimerState
 	{
-		get
-		{
-			if (AttachedCount == 0) return "idle (no attackers)";
-			if (IsStunned) return "PAUSED (stunned)";
-			return "running " + _attachedTimer.ToString("F1") + "/" + OverthrowSettings.Active.countdownSeconds.ToString("F1");
-		}
+		get { return Overthrow != null ? Overthrow.Describe() : "n/a"; }
 	}
 
 	public bool IsUnaware => currentState == EnemyState.Idle;
@@ -672,45 +683,6 @@ public class EnemyBase : MonoBehaviour
 		return m;
 	}
 
-	private void HandleShakeOff()
-	{
-		if (IsStunned) return;
-		if (!canShakeOff) return;
-		if (_telegraphTimer >= 0f)
-		{
-			_telegraphTimer -= Time.deltaTime;
-			float k = (Mathf.Sin(Time.time * 18f) + 1f) * 0.5f;
-			SetGlow(Color.Lerp(Color.white, telegraphColor, k));
-			if (_telegraphTimer < 0f)
-			{
-				EndGlow();
-				PerformShakeOff();
-				_attachedTimer = 0f;
-			}
-			return;
-		}
-		if (_myAttachableSelf.OverthrowEligible)
-		{
-			_attachedTimer += Time.deltaTime;
-			OverthrowSettings os = OverthrowSettings.Active;
-			float warn = Mathf.Min(os.warningRemainingSeconds, os.countdownSeconds);
-			if (_attachedTimer >= os.countdownSeconds - warn) _telegraphTimer = warn;
-		}
-		else _attachedTimer = 0f;
-	}
-
-	private void PerformShakeOff()
-	{
-		OverthrowSettings os = OverthrowSettings.Active;
-		foreach (UnitAgent troop in _myAttachableSelf.GetAllAttachedUnits())
-		{
-			if (troop == null) continue;
-			Vector3 dir = troop.transform.position - transform.position;
-			dir.y = 0f;
-			if (dir.sqrMagnitude < 0.01f) dir = transform.forward;
-			troop.GetThrown(dir.normalized, os.throwDamage, os.throwKnockback, os.throwStun, transform);
-		}
-	}
 
 	private void SetGlow(Color c)
 	{
