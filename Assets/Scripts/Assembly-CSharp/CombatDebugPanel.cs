@@ -84,7 +84,12 @@ public class CombatDebugPanel : MonoBehaviour
 			Health ph = _player.GetComponent<Health>();
 			if (ph != null) t += "HP " + ph.CurrentHP.ToString("F0") + " / " + ph.MaxHP.ToString("F0") + "\n";
 			PlayerAttachment pa = _player.GetComponent<PlayerAttachment>();
-			if (pa != null) t += "Attach " + pa.Summary() + "  " + pa.OccupiedCount() + "/" + pa.Capacity + "   <color=#888888>Y = test enemies</color>\n";
+			if (pa != null)
+			{
+				t += "Attach " + pa.Summary() + "  " + pa.OccupiedCount() + "/" + pa.Capacity + "   <color=#888888>Y = test enemies</color>\n";
+				OverthrowController poc = _player.GetComponent<OverthrowController>();
+				if (poc != null) t += "Overthrow: " + poc.Describe() + "\n";
+			}
 		}
 		else t += "<color=#ff6666>not found</color>\n";
 

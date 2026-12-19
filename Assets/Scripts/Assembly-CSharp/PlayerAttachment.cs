@@ -29,6 +29,7 @@ public class PlayerAttachment : MonoBehaviour
 		_slot = new EnemyBase[maxPoints];
 		_occupied = new bool[maxPoints];
 		_health = GetComponent<Health>();
+		if (GetComponent<OverthrowController>() == null) gameObject.AddComponent<OverthrowController>();
 	}
 
 	private Vector3 PointPos(int i)
@@ -119,6 +120,12 @@ public class PlayerAttachment : MonoBehaviour
 		int n = 0;
 		for (int i = 0; i < _slot.Length; i++) if (_occupied[i]) n++;
 		return n;
+	}
+
+	public void GetAttachedEnemies(System.Collections.Generic.List<EnemyBase> into)
+	{
+		for (int i = 0; i < _slot.Length; i++)
+			if (_slot[i] != null && _occupied[i] && _slot[i].State != EnemyBase.EnemyState.Dead) into.Add(_slot[i]);
 	}
 
 	private void Update()

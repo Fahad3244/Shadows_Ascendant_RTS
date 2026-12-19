@@ -14,12 +14,16 @@ public class OverthrowController : MonoBehaviour
 
     public static readonly System.Collections.Generic.List<OverthrowController> All = new System.Collections.Generic.List<OverthrowController>();
 
-    private void OnEnable() { if (!All.Contains(this)) All.Add(this); }
+    private void OnEnable()
+    {
+        if (!All.Contains(this)) All.Add(this);
+        AttachableTarget.Detached += OnDetached;
+    }
 
     public OverthrowState State { get; private set; } = OverthrowState.None;
     public float Remaining { get; private set; }
     public float FirstAttachTime { get; private set; }
-    public int AttackerCount => _target != null ? _target.AttachedCount : 0;
+    public int AttackerCount => _player != null ? _player.OccupiedCount() : (_target != null ? _target.AttachedCount : 0);
 
     // True from the warning point until the Overthrow ends. Stays true (paused) while stunned.
     public bool WarningVisible
@@ -57,20 +61,32 @@ public class OverthrowController : MonoBehaviour
     private AttachableTarget _target;
     private EnemyBase _enemy;
     private Health _health;
+    private PlayerAttachment _player;
+    private readonly System.Collections.Generic.List<EnemyBase> _tmpEnemies = new System.Collections.Generic.List<EnemyBase>();
     private float _cooldownUntil;
     private bool _glowOn;
+
+    private bool TargetStunned => _enemy != null && _enemy.IsStunned;
 
     private void Awake()
     {
         _target = GetComponent<AttachableTarget>();
         _enemy = GetComponent<EnemyBase>();
         _health = GetComponent<Health>();
+        _player = GetComponent<PlayerAttachment>();
     }
 
-    private void OnDisable() { All.Remove(this); Reset(true); }
+    private void OnDisable()
+    {
+        All.Remove(this);
+        AttachableTarget.Detached -= OnDetached;
+        if (State != OverthrowState.None) Cancelled?.Invoke(this);   // target removed mid-countdown
+        Reset(true);
+    }
 
     private bool Overthrowable()
     {
+        if (_player != null) return _player.CanBeOverthrown && (_health == null || !_health.IsDead);
         if (_target == null || _enemy == null) return false;
         if (!_enemy.CanShakeOff || !_enemy.CanBeOverthrown) return false;
         if (_enemy.State == EnemyBase.EnemyState.Dead) return false;
@@ -79,8 +95,8 @@ public class OverthrowController : MonoBehaviour
 
     private void Update()
     {
-        if (_target == null || _enemy == null) return;
-        int n = _target.AttachedCount;
+        if (_player == null && (_target == null || _enemy == null)) return;
+        int n = AttackerCount;
 
         if (State == OverthrowState.None)
         {
@@ -95,7 +111,7 @@ public class OverthrowController : MonoBehaviour
         OverthrowSettings s = OverthrowSettings.Active;
         Remaining = s.countdownSeconds;
         FirstAttachTime = Time.time;
-        State = _enemy.IsStunned ? OverthrowState.AwaitingRecovery : OverthrowState.Countdown;
+        State = TargetStunned ? OverthrowState.AwaitingRecovery : OverthrowState.Countdown;
         AttachmentLog.Add("OVERTHROW start on " + name + " (" + n + " attackers)" + (State == OverthrowState.AwaitingRecovery ? " [waits for stun recovery]" : ""));
         Started?.Invoke(this);
     }
@@ -105,7 +121,7 @@ public class OverthrowController : MonoBehaviour
         if (n == 0) { Cancel("all attackers detached"); return; }
         if (!Overthrowable()) { Cancel("target can no longer be overthrown"); return; }
 
-        if (_enemy.IsStunned)
+        if (TargetStunned)
         {
             if (State != OverthrowState.AwaitingRecovery)
             {
@@ -133,19 +149,13 @@ public class OverthrowController : MonoBehaviour
         }
         if (State == OverthrowState.Warning)
         {
-            _glowOn = true;
-            _enemy.WarningGlow((Mathf.Sin(Time.time * 18f) + 1f) * 0.5f);
+            if (_enemy != null)
+            {
+                _glowOn = true;
+                _enemy.WarningGlow((Mathf.Sin(Time.time * 18f) + 1f) * 0.5f);
+            }
         }
         if (Remaining <= 0f) Resolve();
-    }
-
-    private void OnDetached(AttachableTarget t, UnitAgent a, DetachCause c)
-    {
-        if (t != _target) return;
-        if (State != OverthrowState.Countdown && State != OverthrowState.Warning && State != OverthrowState.AwaitingRecovery) return;
-        int left = t.AttachedCount;
-        if (left > 0)
-            AttachmentLog.Add("OVERTHROW " + name + ": attacker left (" + c + "), " + left + " remain, timer unchanged " + Remaining.ToString("F1") + "s");
     }
 
     private void OnDetached(AttachableTarget t, UnitAgent a, DetachCause c)
@@ -167,9 +177,19 @@ public class OverthrowController : MonoBehaviour
 
     private void Resolve()
     {
-        State = OverthrowState.Resolved;   // set first: resolves only once
+        State = OverthrowState.Resolved;   // set first: an Overthrow resolves only once
         ClearGlow();
         OverthrowSettings s = OverthrowSettings.Active;
+        int thrown = _player != null ? ResolveOnPlayer(s) : ResolveOnEnemy(s);
+        AttachmentLog.Add("OVERTHROW resolved on " + name + " (threw " + thrown + ")");
+        Resolved?.Invoke(this);
+        Reset(false);
+        _cooldownUntil = Time.time + s.postResolveCooldown;
+    }
+
+    // Attackers are troops: they take throw damage + knockback + stun. The enemy itself takes nothing.
+    private int ResolveOnEnemy(OverthrowSettings s)
+    {
         int thrown = 0;
         foreach (UnitAgent troop in _target.GetAllAttachedUnits())   // live snapshot: recalled troops are not in it
         {
@@ -180,10 +200,24 @@ public class OverthrowController : MonoBehaviour
             troop.GetThrown(dir.normalized, s.throwDamage, s.throwKnockback, s.throwStun, transform);
             thrown++;
         }
-        AttachmentLog.Add("OVERTHROW resolved on " + name + " (threw " + thrown + ")");
-        Resolved?.Invoke(this);
-        Reset(false);
-        _cooldownUntil = Time.time + s.postResolveCooldown;
+        return thrown;
+    }
+
+    // Attackers are enemies: knockback + stun only. The Player takes NO damage from this.
+    private int ResolveOnPlayer(OverthrowSettings s)
+    {
+        _tmpEnemies.Clear();
+        _player.GetAttachedEnemies(_tmpEnemies);   // snapshot before knockback frees the points
+        foreach (EnemyBase e in _tmpEnemies)
+        {
+            if (e == null) continue;
+            Vector3 dir = e.transform.position - transform.position;
+            dir.y = 0f;
+            if (dir.sqrMagnitude < 0.01f) dir = transform.forward;
+            e.Stun(s.playerThrowStun);
+            e.Knockback(dir.normalized, s.playerThrowKnockback);
+        }
+        return _tmpEnemies.Count;
     }
 
     private void ClearGlow()
