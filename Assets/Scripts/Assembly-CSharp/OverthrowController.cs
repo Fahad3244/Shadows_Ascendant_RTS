@@ -65,6 +65,7 @@ public class OverthrowController : MonoBehaviour
     private readonly System.Collections.Generic.List<EnemyBase> _tmpEnemies = new System.Collections.Generic.List<EnemyBase>();
     private float _cooldownUntil;
     private bool _glowOn;
+    private float _dmgTimer;
 
     private bool TargetStunned => _enemy != null && _enemy.IsStunned;
 
@@ -110,6 +111,7 @@ public class OverthrowController : MonoBehaviour
     {
         OverthrowSettings s = OverthrowSettings.Active;
         Remaining = s.countdownSeconds;
+        _dmgTimer = s.damageTickSeconds;
         FirstAttachTime = Time.time;
         State = TargetStunned ? OverthrowState.AwaitingRecovery : OverthrowState.Countdown;
         AttachmentLog.Add("OVERTHROW start on " + name + " (" + n + " attackers)" + (State == OverthrowState.AwaitingRecovery ? " [waits for stun recovery]" : ""));
@@ -138,6 +140,7 @@ public class OverthrowController : MonoBehaviour
         }
 
         Remaining -= Time.deltaTime;
+        ApplyOverthrowDamage(n);
 
         OverthrowSettings s = OverthrowSettings.Active;
         float warnAt = Mathf.Min(s.warningRemainingSeconds, s.countdownSeconds);
@@ -220,6 +223,40 @@ public class OverthrowController : MonoBehaviour
         return _tmpEnemies.Count;
     }
 
+    public float DamagePerTick(int attackers)
+    {
+        if (attackers <= 0) return 0f;
+        OverthrowSettings s = OverthrowSettings.Active;
+        return s.damageFirstAttacker + s.damagePerExtraAttacker * (attackers - 1);
+    }
+
+    private Transform FirstAttacker()
+    {
+        if (_target == null) return null;
+        foreach (UnitAgent u in _target.AttachedUnits)
+            if (u != null) return u.transform;
+        return null;
+    }
+
+    private void ApplyOverthrowDamage(int attackers)
+    {
+        if (_player != null) return;                       // Player takes no Overthrow damage
+        if (_health == null || _health.IsDead) return;
+        OverthrowSettings s = OverthrowSettings.Active;
+        _dmgTimer -= Time.deltaTime;
+        if (_dmgTimer > 0f) return;
+        _dmgTimer = s.damageTickSeconds;
+        float dmg = DamagePerTick(attackers);
+        if (dmg <= 0f) return;
+        _health.TakeDamage(new DamageInfo
+        {
+            amount = dmg,
+            attackerReference = FirstAttacker(),
+            type = DamageType.Normal,
+            attackType = AttackType.Attack
+        });
+    }
+
     private void ClearGlow()
     {
         if (!_glowOn) return;
@@ -240,8 +277,8 @@ public class OverthrowController : MonoBehaviour
         switch (State)
         {
             case OverthrowState.AwaitingRecovery: return "PAUSED (stunned) " + Remaining.ToString("F1") + "s left";
-            case OverthrowState.Countdown: return "running " + (s.countdownSeconds - Remaining).ToString("F1") + "/" + s.countdownSeconds.ToString("F1");
-            case OverthrowState.Warning: return "WARNING " + Remaining.ToString("F1") + "s left";
+            case OverthrowState.Countdown: return "running " + (s.countdownSeconds - Remaining).ToString("F1") + "/" + s.countdownSeconds.ToString("F1") + " | +" + DamagePerTick(AttackerCount).ToString("F0") + " dmg/tick";
+            case OverthrowState.Warning: return "WARNING " + Remaining.ToString("F1") + "s left | +" + DamagePerTick(AttackerCount).ToString("F0") + " dmg/tick";
             default: return AttackerCount == 0 ? "idle (no attackers)" : "ready";
         }
     }

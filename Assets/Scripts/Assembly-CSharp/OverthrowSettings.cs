@@ -8,9 +8,11 @@ public class OverthrowSettings : ScriptableObject
     [Tooltip("Warning appears when this many seconds remain.")]
     [Min(0f)] public float warningRemainingSeconds = 1.5f;
 
-    [Header("Damage contribution (used in Step 7)")]
-    public float damageFirstAttacker = 10f;
-    public float damagePerExtraAttacker = 5f;
+    [Header("Damage contribution (per tick, applied to the target while the countdown runs)")]
+    [Tooltip("Value of the first attacker. 0 = the first attacker only establishes the Overthrow.")]
+    public float damageFirstAttacker = 0f;
+    public float damagePerExtraAttacker = 3f;
+    [Min(0.1f)] public float damageTickSeconds = 1f;
 
     [Header("Enemy Overthrow: thrown troops")]
     public float throwDamage = 15f;

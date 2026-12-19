@@ -14,8 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   countdownSeconds: 6.5
   warningRemainingSeconds: 1.5
-  damageFirstAttacker: 10
-  damagePerExtraAttacker: 5
+  damageFirstAttacker: 0
+  damagePerExtraAttacker: 3
   throwDamage: 15
   throwKnockback: 4
   throwStun: 2.5
