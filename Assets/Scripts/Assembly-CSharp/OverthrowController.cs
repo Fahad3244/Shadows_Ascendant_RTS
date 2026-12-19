@@ -12,10 +12,47 @@ public class OverthrowController : MonoBehaviour
     public static event Action<OverthrowController> Cancelled;
     public static event Action<OverthrowController> Resolved;
 
+    public static readonly System.Collections.Generic.List<OverthrowController> All = new System.Collections.Generic.List<OverthrowController>();
+
+    private void OnEnable() { if (!All.Contains(this)) All.Add(this); }
+
     public OverthrowState State { get; private set; } = OverthrowState.None;
     public float Remaining { get; private set; }
     public float FirstAttachTime { get; private set; }
     public int AttackerCount => _target != null ? _target.AttachedCount : 0;
+
+    // True from the warning point until the Overthrow ends. Stays true (paused) while stunned.
+    public bool WarningVisible
+    {
+        get
+        {
+            if (State == OverthrowState.Warning) return true;
+            OverthrowSettings s = OverthrowSettings.Active;
+            return State == OverthrowState.AwaitingRecovery && Remaining > 0f && Remaining <= Mathf.Min(s.warningRemainingSeconds, s.countdownSeconds);
+        }
+    }
+
+    public float WarningProgress01   // 0 at the warning point, 1 at zero
+    {
+        get
+        {
+            OverthrowSettings s = OverthrowSettings.Active;
+            float w = Mathf.Max(0.01f, Mathf.Min(s.warningRemainingSeconds, s.countdownSeconds));
+            return Mathf.Clamp01(1f - Remaining / w);
+        }
+    }
+
+    public Vector3 WarningAnchor
+    {
+        get
+        {
+            Renderer[] rs = GetComponentsInChildren<Renderer>();
+            if (rs.Length == 0) return transform.position + Vector3.up * 3f;
+            Bounds b = rs[0].bounds;
+            foreach (Renderer r in rs) b.Encapsulate(r.bounds);
+            return new Vector3(transform.position.x, b.max.y + 1.2f, transform.position.z);
+        }
+    }
 
     private AttachableTarget _target;
     private EnemyBase _enemy;
@@ -30,7 +67,7 @@ public class OverthrowController : MonoBehaviour
         _health = GetComponent<Health>();
     }
 
-    private void OnDisable() { Reset(true); }
+    private void OnDisable() { All.Remove(this); Reset(true); }
 
     private bool Overthrowable()
     {
