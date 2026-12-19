@@ -9,5 +9,6 @@ public enum UnitState
 	Sweeping = 6,
 	Dead = 7,
 	PickingUp = 8,
-	Stunned = 9
+	Stunned = 9,
+	Charging = 10
 }

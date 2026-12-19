@@ -72,7 +72,9 @@ public class EnemyDebugLabel : MonoBehaviour
 			string text = n > 0
 				? "ATTACKED " + n + "/" + u.AttackerCapacity + " | " + u.AttachmentPhase + " (" + u.LastDetachCause + ")"
 				: u.AttachmentPhase + " (" + u.LastDetachCause + ")";
-			Rect r = new Rect(sp.x - 80f, Screen.height - sp.y - 12f, 160f, 24f);
+			OverthrowController oc = u.GetComponent<OverthrowController>();
+			if (oc != null && oc.State != OverthrowState.None) text += " | OT " + oc.Describe();
+			Rect r = new Rect(sp.x - 150f, Screen.height - sp.y - 12f, 300f, 24f);
 			_style.normal.textColor = Color.black;
 			GUI.Label(new Rect(r.x + 1, r.y + 1, r.width, r.height), text, _style);
 			if (u.AttachmentPhase == AttachPhase.Attached) _style.normal.textColor = Color.green;

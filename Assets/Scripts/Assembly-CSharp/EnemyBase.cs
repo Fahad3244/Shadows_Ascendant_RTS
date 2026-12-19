@@ -7,6 +7,8 @@ using UnityEngine.AI;
 [RequireComponent(typeof(Health))]
 public class EnemyBase : MonoBehaviour
 {
+	public static readonly List<EnemyBase> All = new List<EnemyBase>();
+
 	public enum EnemyState
 	{
 		Idle = 0,
@@ -165,6 +167,9 @@ public class EnemyBase : MonoBehaviour
 
 	private const float SCAN_RATE = 0.5f;
 
+	private void OnEnable() { if (!All.Contains(this)) All.Add(this); }
+	private void OnDisable() { All.Remove(this); }
+
 	private void Awake()
 	{
 		_health = GetComponent<Health>();
@@ -291,12 +296,14 @@ public class EnemyBase : MonoBehaviour
 
 	private void ReleasePoint()
 	{
-		if (_pointIndex >= 0)
+		if (_pointIndex >= 0 && PlayerAttachment.Instance != null)
 		{
-			if (PlayerAttachment.Instance != null) PlayerAttachment.Instance.Release(this);
+			PlayerAttachment.Instance.Release(this);
 			_pointIndex = -1;
 		}
 	}
+
+	private void DetachFromTroop() { if (_reservedTroop != null) _reservedTroop.EnemyDetached(this); }
 
 	private bool AssignTarget(Transform t)
 	{
@@ -439,6 +446,8 @@ public class EnemyBase : MonoBehaviour
 			TransitionToState(EnemyState.Chasing);
 			return;
 		}
+		if (attachToTroops && canInitiateAttachment && _reservedTroop != null && !IsStunned && _currentTarget == _reservedTroop.transform)
+			_reservedTroop.ConfirmEnemyAttach(this);
 		_navAgent.isStopped = true;
 		Vector3 normalized = (_currentTarget.position - base.transform.position).normalized;
 		normalized.y = 0f;
@@ -460,7 +469,7 @@ public class EnemyBase : MonoBehaviour
 	private void TransitionToState(EnemyState newState)
 	{
 		currentState = newState;
-		if (newState != EnemyState.Attacking) EndWindUp();
+		if (newState != EnemyState.Attacking) { EndWindUp(); DetachFromTroop(); }
 		if (newState == EnemyState.Attacking)
 		{
 			_attackTimer = enemyData.attackInterval * firstStrikeCharge;
@@ -623,6 +632,7 @@ public class EnemyBase : MonoBehaviour
 	{
 		if (currentState == EnemyState.Dead) return;
 		ReleasePoint();
+		DetachFromTroop();
 		StartCoroutine(KnockbackRoutine(dir.normalized, distance * knockbackMultiplier));
 	}
 

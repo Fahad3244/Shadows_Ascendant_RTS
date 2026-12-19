@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1a147adca2fda954cb7999c91b64d8c6, type: 3}
+  m_Name: BuilderChargeSettings
+  m_EditorClassIdentifier: Assembly-CSharp::BuilderChargeSettings
+  keyEnabled: 1
+  triggerKey: 116
+  speed: 14
+  acceleration: 80
+  distance: 18
+  maxDuration: 3
+  cooldown: 4
+  hitRadius: 2.2
+  knockback: 5
+  stunSeconds: 2
+  frontDotThreshold: 0.3
+  frontalHeavyCanStun: 0

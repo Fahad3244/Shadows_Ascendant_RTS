@@ -23,7 +23,7 @@ public class OverthrowController : MonoBehaviour
     public OverthrowState State { get; private set; } = OverthrowState.None;
     public float Remaining { get; private set; }
     public float FirstAttachTime { get; private set; }
-    public int AttackerCount => _player != null ? _player.OccupiedCount() : (_target != null ? _target.AttachedCount : 0);
+    public int AttackerCount => _player != null ? _player.OccupiedCount() : (_troop != null ? _troop.AttachedEnemyCount : (_target != null ? _target.AttachedCount : 0));
 
     // True from the warning point until the Overthrow ends. Stays true (paused) while stunned.
     public bool WarningVisible
@@ -62,12 +62,13 @@ public class OverthrowController : MonoBehaviour
     private EnemyBase _enemy;
     private Health _health;
     private PlayerAttachment _player;
+    private UnitAgent _troop;
     private readonly System.Collections.Generic.List<EnemyBase> _tmpEnemies = new System.Collections.Generic.List<EnemyBase>();
     private float _cooldownUntil;
     private bool _glowOn;
     private float _dmgTimer;
 
-    private bool TargetStunned => _enemy != null && _enemy.IsStunned;
+    private bool TargetStunned => _troop != null ? _troop.CurrentStateEnum == UnitState.Stunned : (_enemy != null && _enemy.IsStunned);
 
     private void Awake()
     {
@@ -75,6 +76,7 @@ public class OverthrowController : MonoBehaviour
         _enemy = GetComponent<EnemyBase>();
         _health = GetComponent<Health>();
         _player = GetComponent<PlayerAttachment>();
+        _troop = GetComponent<UnitAgent>();
     }
 
     private void OnDisable()
@@ -87,6 +89,7 @@ public class OverthrowController : MonoBehaviour
 
     private bool Overthrowable()
     {
+        if (_troop != null) return _troop.CanBeOverthrown && _troop.CurrentStateEnum != UnitState.Dead && (_health == null || !_health.IsDead);
         if (_player != null) return _player.CanBeOverthrown && (_health == null || !_health.IsDead);
         if (_target == null || _enemy == null) return false;
         if (!_enemy.CanShakeOff || !_enemy.CanBeOverthrown) return false;
@@ -96,7 +99,7 @@ public class OverthrowController : MonoBehaviour
 
     private void Update()
     {
-        if (_player == null && (_target == null || _enemy == null)) return;
+        if (_player == null && _troop == null && (_target == null || _enemy == null)) return;
         int n = AttackerCount;
 
         if (State == OverthrowState.None)
@@ -183,7 +186,7 @@ public class OverthrowController : MonoBehaviour
         State = OverthrowState.Resolved;   // set first: an Overthrow resolves only once
         ClearGlow();
         OverthrowSettings s = OverthrowSettings.Active;
-        int thrown = _player != null ? ResolveOnPlayer(s) : ResolveOnEnemy(s);
+        int thrown = _player != null ? ResolveOnPlayer(s) : (_troop != null ? ResolveOnTroop(s) : ResolveOnEnemy(s));
         AttachmentLog.Add("OVERTHROW resolved on " + name + " (threw " + thrown + ")");
         Resolved?.Invoke(this);
         Reset(false);
@@ -217,6 +220,24 @@ public class OverthrowController : MonoBehaviour
             Vector3 dir = e.transform.position - transform.position;
             dir.y = 0f;
             if (dir.sqrMagnitude < 0.01f) dir = transform.forward;
+            e.Stun(s.playerThrowStun);
+            e.Knockback(dir.normalized, s.playerThrowKnockback);
+        }
+        return _tmpEnemies.Count;
+    }
+
+    // Attackers are enemies: knockback + stun, same as the Player case.
+    private int ResolveOnTroop(OverthrowSettings s)
+    {
+        _tmpEnemies.Clear();
+        _troop.GetAttachedEnemies(_tmpEnemies);
+        foreach (EnemyBase e in _tmpEnemies)
+        {
+            if (e == null) continue;
+            Vector3 dir = e.transform.position - transform.position;
+            dir.y = 0f;
+            if (dir.sqrMagnitude < 0.01f) dir = transform.forward;
+            _troop.EnemyDetached(e);
             e.Stun(s.playerThrowStun);
             e.Knockback(dir.normalized, s.playerThrowKnockback);
         }

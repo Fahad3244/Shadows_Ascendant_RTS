@@ -66,7 +66,8 @@ public class UnitAgent : MonoBehaviour
 		UnitState.Carrying,
 		UnitState.Interacting,
 		UnitState.PickingUp,
-		UnitState.Stunned
+		UnitState.Stunned,
+		UnitState.Charging
 	};
 
 	public UnitState CurrentStateEnum { get; private set; }
@@ -113,6 +114,22 @@ public class UnitAgent : MonoBehaviour
 	}
 
 	private readonly HashSet<EnemyBase> _attackers = new HashSet<EnemyBase>();
+	private readonly HashSet<EnemyBase> _attachedEnemies = new HashSet<EnemyBase>();
+
+	public int AttachedEnemyCount
+	{
+		get { _attachedEnemies.RemoveWhere(e => e == null || e.State == EnemyBase.EnemyState.Dead); return _attachedEnemies.Count; }
+	}
+
+	public void GetAttachedEnemies(List<EnemyBase> into)
+	{
+		_attachedEnemies.RemoveWhere(e => e == null || e.State == EnemyBase.EnemyState.Dead);
+		into.AddRange(_attachedEnemies);
+	}
+
+	// Only enemies that already hold one of this troop's attacker slots can be attached
+	public void ConfirmEnemyAttach(EnemyBase e) { if (_attackers.Contains(e)) _attachedEnemies.Add(e); }
+	public void EnemyDetached(EnemyBase e) { _attachedEnemies.Remove(e); }
 
 	public int AttackerCapacity => Manager != null ? Manager.SlotsFor(Type) : 1;
 
@@ -141,9 +158,19 @@ public class UnitAgent : MonoBehaviour
 	public void ReleaseAttacker(EnemyBase e)
 	{
 		_attackers.Remove(e);
+		_attachedEnemies.Remove(e);
 	}
 
 	public bool IsReturning => CurrentStateEnum == UnitState.Returning;
+	public bool IsCharging => CurrentStateEnum == UnitState.Charging;
+
+	public void StartCharge(Vector3 dir)
+	{
+		if (CurrentStateEnum == UnitState.Dead || CurrentStateEnum == UnitState.Stunned || IsCharging) return;
+		ClearReservation();
+		((UnitChargeState)_states[UnitState.Charging]).Setup(dir);
+		ChangeState(UnitState.Charging);
+	}
 
 	public float ScanSuppressedUntil { get; private set; }
 
@@ -199,6 +226,7 @@ public class UnitAgent : MonoBehaviour
 	public void Initialize(Unit data, UnitType type, PlayerUnitManager manager, UnitPool pool, Transform player)
 	{
 		_attackers.Clear();
+		_attachedEnemies.Clear();
 		AttachmentPhase = AttachPhase.None;
 		LastDetachCause = DetachCause.Other;
 		InternalData = data;
@@ -237,6 +265,8 @@ public class UnitAgent : MonoBehaviour
 		_states.Add(UnitState.Sweeping, new UnitSweepState(this));
 		_states.Add(UnitState.PickingUp, new UnitPickupState(this));
 		_states.Add(UnitState.Stunned, new UnitStunnedState(this));
+		_states.Add(UnitState.Charging, new UnitChargeState(this));
+		if (GetComponent<OverthrowController>() == null) gameObject.AddComponent<OverthrowController>();
 	}
 
 	private void Update()
@@ -304,6 +334,17 @@ public class UnitAgent : MonoBehaviour
 	public void GetThrown(Vector3 direction, float damage, float knockback, float stunSeconds, Transform source)
 	{
 		if (CurrentStateEnum == UnitState.Dead) return;
+		if (CurrentStateEnum == UnitState.Charging)
+		{
+			UnitChargeState cs = (UnitChargeState)_states[UnitState.Charging];
+			BuilderChargeSettings bs = BuilderChargeSettings.Active;
+			if (source != null && cs.IsFrontal(source.position) && !bs.frontalHeavyCanStun)
+			{
+				// frontal hit while charging: no knockback, no stun, no interrupt. Health still goes down.
+				_health.TakeDamage(new DamageInfo { amount = damage, attackerReference = source, type = DamageType.Normal, attackType = AttackType.Heavy });
+				return;
+			}
+		}
 		ClearReservation(DetachCause.Thrown);
 		((UnitStunnedState)_states[UnitState.Stunned]).Setup(direction, knockback, stunSeconds);
 		ChangeState(UnitState.Stunned);
