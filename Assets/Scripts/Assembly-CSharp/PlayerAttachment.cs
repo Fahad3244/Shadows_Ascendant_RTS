@@ -9,6 +9,8 @@ public class PlayerAttachment : MonoBehaviour
 	[SerializeField] private AttachmentSettings settings;
 	[SerializeField] private int maxPoints = 4;
 	[SerializeField] private float radius = 1.6f;
+	[SerializeField] private bool canBeOverthrown = true;
+	public bool CanBeOverthrown => canBeOverthrown;
 
 	[Header("Test (Y = spawn 6 weak enemies around you, Y again = remove)")]
 	[SerializeField] private bool testInvulnerable = true;
@@ -49,6 +51,7 @@ public class PlayerAttachment : MonoBehaviour
 
 	public bool TryReserve(EnemyBase e, out int index)
 	{
+		if (!e.CanInitiateAttachment) { index = -1; return false; }
 		Prune();
 		for (int i = 0; i < _slot.Length; i++)
 		{

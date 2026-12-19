@@ -212,11 +212,18 @@ public class AttachableTarget : MonoBehaviour
 	public static event Action<AttachableTarget> FirstAttached;
 	public static event Action<AttachableTarget> AllDetached;
 
+	// Only matters against hostile units. Objects can be used by every troop.
+	private bool CanTakeRingPoint(UnitAgent agent)
+	{
+		if (Category != InteractionCategory.Hostile) return true;
+		return agent == null || agent.CanInitiateAttachment;
+	}
+
 	// Ring-attached troops only. Light attackers are not in this list.
 	public IReadOnlyList<UnitAgent> AttachedUnits => _attachedUnits;
 	public bool SupportsOverthrow => _enemy != null;
 	public bool IsTargetStunned => _enemy != null && _enemy.IsStunned;
-	public bool OverthrowEligible => _enemy != null && _attachedUnits.Count > 0 && !IsTargetStunned && (_health == null || !_health.IsDead);
+	public bool OverthrowEligible => _enemy != null && _enemy.CanBeOverthrown && _attachedUnits.Count > 0 && !IsTargetStunned && (_health == null || !_health.IsDead);
 	public int AttachedCount => _attachedUnits.Count;
 
 	private void NotifyDetached(UnitAgent agent, DetachCause cause)
@@ -350,7 +357,7 @@ public class AttachableTarget : MonoBehaviour
 
 	public bool TryPromoteFront(UnitAgent agent)
 	{
-		if (!_frontUnits.Contains(agent) || !HasFreeSlots)
+		if (!_frontUnits.Contains(agent) || !HasFreeSlots || !CanTakeRingPoint(agent))
 		{
 			return false;
 		}
@@ -456,7 +463,7 @@ public class AttachableTarget : MonoBehaviour
 
 	public bool TryReserveSlot(UnitAgent agent)
 	{
-		if (AvailableSlots > 0)
+		if (AvailableSlots > 0 && CanTakeRingPoint(agent))
 		{
 			_incomingUnits.Add(agent);
 			AssignSlot(agent);

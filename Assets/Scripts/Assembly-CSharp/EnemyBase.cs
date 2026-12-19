@@ -28,6 +28,16 @@ public class EnemyBase : MonoBehaviour
 	[SerializeField]
 	private GameObject lootPrefab;
 
+	[Header("Overthrow Capabilities")]
+	[Tooltip("Can this enemy take an attachment point on the Player? Off = it only hits with plain light attacks.")]
+	[SerializeField] private bool canInitiateAttachment = true;
+	[SerializeField] private bool canBeOverthrown = true;
+	[Tooltip("Step 1b: this enemy may attach to troops. Off = old behaviour (plain attacks).")]
+	[SerializeField] private bool attachToTroops = false;
+	public bool CanInitiateAttachment => canInitiateAttachment;
+	public bool CanBeOverthrown => canBeOverthrown;
+	public bool AttachToTroops => attachToTroops;
+
 	[Header("Combat Feel")]
 	[SerializeField, Range(0f, 1f)] private float firstStrikeCharge = 0.7f;
 	[SerializeField] private float backstabMultiplier = 3f;

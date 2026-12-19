@@ -42,6 +42,14 @@ public class UnitAgent : MonoBehaviour
 	[SerializeField]
 	private Vector3 gearVisualOffset = new Vector3(0f, 2.2f, 0f);
 
+	[Header("Overthrow Capabilities")]
+	[Tooltip("Can this troop take a ring attachment point on a hostile target? Off = light (front) attacker only.")]
+	[SerializeField] private bool canInitiateAttachment = true;
+	[Tooltip("Can this troop be Overthrown? Keep on for every unit.")]
+	[SerializeField] private bool canBeOverthrown = true;
+	public bool CanInitiateAttachment => canInitiateAttachment;
+	public bool CanBeOverthrown => canBeOverthrown;
+
 	private readonly List<GameObject> _gearVisuals = new List<GameObject>();
 
 	private Health _health;
