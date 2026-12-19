@@ -139,6 +139,24 @@ public class OverthrowController : MonoBehaviour
         if (Remaining <= 0f) Resolve();
     }
 
+    private void OnDetached(AttachableTarget t, UnitAgent a, DetachCause c)
+    {
+        if (t != _target) return;
+        if (State != OverthrowState.Countdown && State != OverthrowState.Warning && State != OverthrowState.AwaitingRecovery) return;
+        int left = t.AttachedCount;
+        if (left > 0)
+            AttachmentLog.Add("OVERTHROW " + name + ": attacker left (" + c + "), " + left + " remain, timer unchanged " + Remaining.ToString("F1") + "s");
+    }
+
+    private void OnDetached(AttachableTarget t, UnitAgent a, DetachCause c)
+    {
+        if (t != _target) return;
+        if (State != OverthrowState.Countdown && State != OverthrowState.Warning && State != OverthrowState.AwaitingRecovery) return;
+        int left = t.AttachedCount;
+        if (left > 0)
+            AttachmentLog.Add("OVERTHROW " + name + ": attacker left (" + c + "), " + left + " remain, timer unchanged " + Remaining.ToString("F1") + "s");
+    }
+
     private void Cancel(string reason)
     {
         State = OverthrowState.Cancelled;

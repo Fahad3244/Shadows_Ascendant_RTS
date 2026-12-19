@@ -503,6 +503,12 @@ public class SwarmController : MonoBehaviour
 			}
 			return;
 		}
+		UnitAgent attachedTroop = PickAttachedTroop();
+		if (attachedTroop != null)
+		{
+			attachedTroop.ReturnToPlayer();
+			return;
+		}
 		foreach (UnitAgent item in GetUnitsForCurrentSelection())
 		{
 			if (!item.IsReturning && item.CurrentStateEnum != UnitState.AtFlag)
@@ -511,6 +517,19 @@ public class SwarmController : MonoBehaviour
 				break;
 			}
 		}
+	}
+
+	// With a target selected, tap-recall frees one of the troops attached to THAT target first.
+	private UnitAgent PickAttachedTroop()
+	{
+		if (targetingManager == null || targetingManager.CurrentTarget == null) return null;
+		Transform t = targetingManager.CurrentTarget.GetTransform();
+		AttachableTarget at = t != null ? t.GetComponent<AttachableTarget>() : null;
+		if (at == null) return null;
+		List<UnitAgent> selection = GetUnitsForCurrentSelection();
+		foreach (UnitAgent u in at.AttachedUnits)
+			if (u != null && !u.IsReturning && selection.Contains(u)) return u;
+		return null;
 	}
 
 	private void HandleRecallMediumHold()

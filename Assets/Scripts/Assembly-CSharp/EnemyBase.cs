@@ -430,9 +430,9 @@ public class EnemyBase : MonoBehaviour
 	{
 		get
 		{
-			if (_myAttachableSelf == null || _myAttachableSelf.AttachedCount == 0) return "no attackers";
-			if (IsStunned) return "BLOCKED (stunned)";
-			return "ELIGIBLE";
+			if (Overthrow == null || Overthrow.State == OverthrowState.None)
+				return _myAttachableSelf != null && _myAttachableSelf.AttachedCount > 0 ? "waiting (not eligible)" : "no attackers";
+			return Overthrow.State.ToString().ToUpper() + " (" + Overthrow.AttackerCount + " attached)";
 		}
 	}
 
