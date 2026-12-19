@@ -139,7 +139,7 @@ public class OverthrowController : MonoBehaviour
             AttachmentLog.Add("OVERTHROW resumed on " + name + " (" + Remaining.ToString("F1") + "s left)");
         }
 
-        Remaining -= Time.deltaTime;
+        Remaining -= Time.deltaTime * (1f + (_enemy != null ? _enemy.ReactionSpeedBonus : 0f));
         ApplyOverthrowDamage(n);
 
         OverthrowSettings s = OverthrowSettings.Active;
@@ -274,11 +274,12 @@ public class OverthrowController : MonoBehaviour
     public string Describe()
     {
         OverthrowSettings s = OverthrowSettings.Active;
+        string tag = _enemy != null && _enemy.IsReactingToOverthrow ? " | AI REACTING" : "";
         switch (State)
         {
-            case OverthrowState.AwaitingRecovery: return "PAUSED (stunned) " + Remaining.ToString("F1") + "s left";
-            case OverthrowState.Countdown: return "running " + (s.countdownSeconds - Remaining).ToString("F1") + "/" + s.countdownSeconds.ToString("F1") + " | +" + DamagePerTick(AttackerCount).ToString("F0") + " dmg/tick";
-            case OverthrowState.Warning: return "WARNING " + Remaining.ToString("F1") + "s left | +" + DamagePerTick(AttackerCount).ToString("F0") + " dmg/tick";
+            case OverthrowState.AwaitingRecovery: return "PAUSED (stunned) " + Remaining.ToString("F1") + "s left" + tag;
+            case OverthrowState.Countdown: return "running " + (s.countdownSeconds - Remaining).ToString("F1") + "/" + s.countdownSeconds.ToString("F1") + " | +" + DamagePerTick(AttackerCount).ToString("F0") + " dmg/tick" + tag;
+            case OverthrowState.Warning: return "WARNING " + Remaining.ToString("F1") + "s left | +" + DamagePerTick(AttackerCount).ToString("F0") + " dmg/tick" + tag;
             default: return AttackerCount == 0 ? "idle (no attackers)" : "ready";
         }
     }

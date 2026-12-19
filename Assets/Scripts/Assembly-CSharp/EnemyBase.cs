@@ -119,6 +119,20 @@ public class EnemyBase : MonoBehaviour
 	[Header("Target Priority")]
 	[SerializeField] private float retargetCooldown = 1.5f;
 
+	[Header("Overthrow Reaction (AI)")]
+	[SerializeField] private bool canReactToOverthrow = true;
+	[Tooltip("Seconds after the countdown starts before the enemy reacts. The warning always triggers a reaction at once.")]
+	[SerializeField] private float reactionDelay = 2f;
+	[Tooltip("0 = no speed-up. 0.5 = the Overthrow completes 50% faster once the enemy reacts.")]
+	[SerializeField, Range(0f, 2f)] private float reactionEffectiveness = 0.5f;
+	[Tooltip("While reacting, attack the troops attached to this enemy.")]
+	[SerializeField] private bool reactionFocusAttackers = true;
+
+	private bool _reacting;
+	private float _reactTimer;
+	public bool IsReactingToOverthrow => _reacting;
+	public float ReactionSpeedBonus => _reacting ? reactionEffectiveness : 0f;
+
 	[Header("Debug")]
 	[SerializeField]
 	private EnemyState currentState;
@@ -177,6 +191,7 @@ public class EnemyBase : MonoBehaviour
 	private void Update()
 	{
 		if (currentState == EnemyState.Dead) return;
+		UpdateOverthrowReaction();
 		if (IsStunned) return;
 		if (IsInterrupted) return;
 		if (_wasInterrupted)
@@ -203,6 +218,39 @@ public class EnemyBase : MonoBehaviour
 		UpdateWindUp();
 		UpdateAnimSpeed();
 		HandleStateMachine();
+	}
+
+	private void UpdateOverthrowReaction()
+	{
+		OverthrowState st = Overthrow != null ? Overthrow.State : OverthrowState.None;
+		bool threat = canReactToOverthrow && enemyData != null && !enemyData.passive && !IsStunned
+		              && (st == OverthrowState.Countdown || st == OverthrowState.Warning);
+		if (!threat)
+		{
+			if (_reacting) { _reacting = false; AttachmentLog.Add("AI " + name + " stops reacting"); }
+			_reactTimer = 0f;
+			return;
+		}
+		if (_reacting) return;
+		_reactTimer += Time.deltaTime;
+		if (st == OverthrowState.Warning || _reactTimer >= reactionDelay)
+		{
+			_reacting = true;
+			AttachmentLog.Add("AI " + name + " REACTS (" + (st == OverthrowState.Warning ? "warning" : "delay") + ")");
+		}
+	}
+
+	private Transform PickAttachedAttacker()
+	{
+		Transform best = null;
+		float bd = float.MaxValue;
+		foreach (UnitAgent u in _myAttachableSelf.AttachedUnits)
+		{
+			if (u == null || u.CurrentStateEnum == UnitState.Dead || !u.CanBeAttackedBy(this)) continue;
+			float d = (u.transform.position - transform.position).sqrMagnitude;
+			if (d < bd) { bd = d; best = u.transform; }
+		}
+		return best;
 	}
 
 	private void HandleStateMachine()
@@ -315,6 +363,12 @@ public class EnemyBase : MonoBehaviour
 			if (d <= cartD) { cartD = d; cart = m.transform; }
 		}
 		if (cart != null) return cart;
+
+		if (_reacting && reactionFocusAttackers)
+		{
+			Transform a = PickAttachedAttacker();
+			if (a != null) return a;
+		}
 
 		// 2. keep the current target while attacking it
 		if (currentState == EnemyState.Attacking && IsTargetStillValid(_currentTarget)) return _currentTarget;
