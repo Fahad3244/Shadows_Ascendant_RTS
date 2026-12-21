@@ -131,6 +131,7 @@ public static partial class TestArenaBuilder
         BuildS6();
         BuildS7();
         BuildS8();
+        BuildS9();
 
         GameObject helpPanel, hintPanel;
         TextMeshProUGUI hintLabel;
@@ -179,7 +180,7 @@ public static partial class TestArenaBuilder
         Transform hub = Station("Hub", 0f, 0f, "HUB",
             "Walk to a station with its F key. Stand on a green pad to read what to test.\n" +
             "F2 Targeting   F3 Sweep   F4 Hostiles   F5 Carry + Waypoints\n" +
-            "F6 Breakables   F7 Pickups   F8 Failures   F9 Combat\n" +
+            "F6 Breakables   F7 Pickups   F8 Failures   F9 Combat   F10 Overthrow + Charge\n" +
             "F1 back to Hub   F12 reset the station   H hide controls   G combat debug panel");
         Disc(hub, "HubDisc", 0f, -27f, 3f, new Color(0.3f, 0.6f, 1f));
     }
@@ -596,6 +597,103 @@ public static partial class TestArenaBuilder
         {
             Set<EnemyBase>(concealHunter, "ignorePlayer", true);
             concealHunter.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+        }
+    }
+
+    private static void BuildS9()
+    {
+        Transform st = Station("S9_OverthrowCharge", 0f, 55f, "S9  OVERTHROW + BUILDER CHARGE",
+            "Big open arena. Row 1: Overthrow tests. Row 2: Player and troop Overthrow, Builder charge. Press 1 (Builder) for charge tests, T = charge. Press G for the debug panel.");
+        Prim(PrimitiveType.Cube, "S9_Floor", st, new Vector3(0f, _groundY + 0.015f, 17.5f), new Vector3(200f, 0.02f, 100f), Mat("S9Floor", new Color(0.16f, 0.18f, 0.24f)), false);
+
+        // ---------------- row 1: Overthrow ----------------
+        Lane(st, -75f, "S9-A  COUNTDOWN + WARNING",
+            "Press 3 (Melee), press Z, HOLD left-click.\nEXPECT: the log shows OVERTHROW start and the panel counts up to 6.5. Nothing shows before 5.0s. At 5.0s the OVERTHROW indicator appears over the tank and it pulses yellow. At 6.5s every attached troop is thrown ONCE (gray ball).");
+        AddEnemy(st, "S9A_Tank", -75f, -2f, _tank, 4);
+
+        Lane(st, -45f, "S9-B  MORE ATTACKERS = MORE DAMAGE",
+            "Press 3, press Z, TAP left-click once, then TAP again every second or two.\nEXPECT: the panel shows +dmg/tick growing with every attacker (asset defaults: +0, +3, +6, +9). Extra damage numbers tick over the tank. The countdown never restarts and never extends.");
+        AddEnemy(st, "S9B_Tank", -45f, -2f, _tank, 4);
+
+        Lane(st, -15f, "S9-C  RECALL",
+            "Press 3, press Z, HOLD left-click, then TAP right-click once.\nEXPECT: one attached troop leaves, the rest stay, the timer keeps running, and only the remaining troops are thrown. Run it again and HOLD right-click before the end: Overthrow cancelled, indicator gone, nobody thrown.");
+        AddEnemy(st, "S9C_Tank", -15f, -2f, _tank, 4);
+
+        Lane(st, 15f, "S9-D  STUN PAUSES THE TIMER",
+            "Press 3, press Z, HOLD left-click, then press N (test key).\nEXPECT: the panel shows PAUSED (stunned), the indicator turns gray, and the timer resumes from the same time after 5 seconds. Press N BEFORE sending troops: the countdown only starts after the stun ends.");
+        AddEnemy(st, "S9D_Tank", 15f, -2f, _tank, 4);
+
+        Lane(st, 45f, "S9-E  ENEMY AI REACTION",
+            "Press G, press 3, press Z, HOLD left-click.\nEXPECT: about 2 seconds after the countdown starts the hunter REACTS (log line and REACTING label), turns on the attached troops, and the Overthrow finishes faster (about 5s). Recall everyone: the reaction stops.");
+        GameObject reactor = AddEnemy(st, "S9E_Hunter", 45f, -2f, _hunter, 4);
+        if (reactor != null) Set<EnemyBase>(reactor, "ignorePlayer", true);
+
+        Lane(st, 75f, "S9-F  CANNOT BE OVERTHROWN",
+            "Press 3, press Z, HOLD left-click.\nEXPECT: troops attach (the number counts down) but there is no countdown, no warning and no throw. In Play mode tick CAN BE OVERTHROWN on S9F_Tank and the countdown starts.");
+        GameObject immune = AddEnemy(st, "S9F_Tank", 75f, -2f, _tank, 4);
+        if (immune != null) Set<EnemyBase>(immune, "canBeOverthrown", false);
+
+        // ---------------- row 2: Player, troops, Builder charge ----------------
+        LaneAt(st, -90f, 45f, "S9-G  PLAYER OVERTHROW",
+            "Press G, then press Y: six enemies surround you.\nEXPECT: Attach [OOOO], the panel shows Overthrow: running, the indicator appears over you at 5s, and at 6.5s the attached enemies are pushed back and stunned. You take no damage from the throw itself. Press Y again to remove them.");
+
+        LaneAt(st, -60f, 45f, "S9-H  TROOP OVERTHROWN BY ENEMIES",
+            "Press G, press 3 (Melee), TAP left-click once.\nEXPECT: ONE enemy attaches (ATTACKED 1/1, then OT running), the other two wait. At 6.5s it is pushed back and stunned, then comes back. Try 2 (Ranged) and tap once: two enemies attach.");
+        foreach (GameObject g in new[]
+        {
+            AddEnemy(st, "S9H_EnemyA", -66f, 43f, _weak, 3),
+            AddEnemy(st, "S9H_EnemyB", -60f, 47f, _weak, 3),
+            AddEnemy(st, "S9H_EnemyC", -54f, 43f, _weak, 3)
+        })
+        {
+            if (g == null) continue;
+            Set<EnemyBase>(g, "ignorePlayer", true);
+            Set<EnemyBase>(g, "attachToTroops", true);
+        }
+
+        LaneAt(st, -30f, 45f, "S9-I  CHARGE INTO A GROUP",
+            "Press 1 (Builder), HOLD left-click so the Builders go out, then press T.\nEXPECT: the Builders run forward fast. Every enemy they touch is knocked back and stunned, once per charge (Console: CHARGE hit). The charge ends after about 18 units and they return. Pressing T again within 4 seconds does nothing.");
+        for (int i = 0; i < 5; i++)
+            AddEnemy(st, "S9I_Dummy" + i, -30f + (i - 2) * 3.5f, 41f + (i % 2) * 3f, _dummy, 3);
+
+        EnemyData slammer = MakeEnemyData("EnemyData_ChargeSlammer", 400f, 15f, 10f, 1f, 1.5f, 3.5f);
+        slammer.heavyAttack = true;
+        slammer.heavyInterrupt = 0.8f;
+        slammer.heavyKnockback = 2f;
+        EditorUtility.SetDirty(slammer);
+        LaneAt(st, 0f, 45f, "S9-J  FRONTAL PROTECTION",
+            "Press 1, HOLD left-click, then press T toward the slammer.\nEXPECT: while charging, its heavy hits do NOT knock the Builder back or stun it, but the Builder still loses health. A Builder standing still next to it IS knocked back and stunned. Charge protection ends with the charge.");
+        GameObject slam = AddEnemy(st, "S9J_Slammer", 0f, 43f, slammer, 3);
+        if (slam != null) Set<EnemyBase>(slam, "ignorePlayer", true);
+
+        LaneAt(st, 30f, 45f, "S9-K  SIDE / REAR INTERRUPT",
+            "Press 1, HOLD left-click, press O (wakes the hunter beside the lane), then press T.\nEXPECT: the hunter hits the charging Builders from the side or rear and the charge ends (Console: interrupted from side/rear). A frontal hit never ends it. Press O again to remove the hunter.");
+        GameObject sideHunter = AddEnemy(st, "S9K_Hunter", 39f, 40f, _hunter, 4);
+        if (sideHunter != null)
+        {
+            Set<EnemyBase>(sideHunter, "ignorePlayer", true);
+            sideHunter.SetActive(false);
+            GameObject ok = new GameObject("S9K_Keys");
+            ok.transform.SetParent(st, false);
+            AddKey(ok.transform, KeyCode.O, new[] { sideHunter }, null);
+        }
+
+        LaneAt(st, 60f, 45f, "S9-L  ENEMY BUILDER CHARGE",
+            "Press 3, TAP left-click once so one troop walks north toward it.\nEXPECT: when the troop is within about 10 units the enemy Builder charges (Console: CHARGE start). The troop is knocked back and stunned and takes no damage. The enemy then has a 4 second cooldown.");
+        GameObject eb1 = AddEnemy(st, "S9L_EnemyBuilder", 60f, 43f, _hunter, 4);
+        if (eb1 != null)
+        {
+            Set<EnemyBase>(eb1, "ignorePlayer", true);
+            Set<EnemyBase>(eb1, "isBuilder", true);
+        }
+
+        LaneAt(st, 90f, 45f, "S9-M  BUILDER VS BUILDER",
+            "Press 1, HOLD left-click so your Builders are near it, press Z on it, then press T straight at it.\nEXPECT: when both charge head-on, nobody is hit and neither charge is interrupted. Come at it from the side or from behind and it is stunned and its charge ends.");
+        GameObject eb2 = AddEnemy(st, "S9M_EnemyBuilder", 90f, 43f, _hunter, 4);
+        if (eb2 != null)
+        {
+            Set<EnemyBase>(eb2, "ignorePlayer", true);
+            Set<EnemyBase>(eb2, "isBuilder", true);
         }
     }
 

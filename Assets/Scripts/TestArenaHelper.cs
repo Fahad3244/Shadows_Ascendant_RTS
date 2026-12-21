@@ -22,7 +22,7 @@ public class TestArenaHelper : MonoBehaviour
 
     private void Update()
     {
-        for (int i = 0; i < spawns.Length && i < 9; i++)
+        for (int i = 0; i < spawns.Length && i < 10; i++)
             if (Input.GetKeyDown(KeyCode.F1 + i)) Teleport(spawns[i]);
 
         if (Input.GetKeyDown(KeyCode.F12))
