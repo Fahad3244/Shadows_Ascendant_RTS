@@ -121,6 +121,20 @@ public class EnemyBase : MonoBehaviour
 	[Header("Target Priority")]
 	[SerializeField] private float retargetCooldown = 1.5f;
 
+	[Header("Builder (enemy charge)")]
+	[Tooltip("This enemy is a Builder: it can charge at troops. Charge numbers come from BuilderChargeSettings.")]
+	[SerializeField] private bool isBuilder = false;
+	[Tooltip("The AI starts charges by itself. Off = only StartCharge() triggers it.")]
+	[SerializeField] private bool chargeAI = true;
+
+	private bool _charging;
+	private Vector3 _chargeDir;
+	private float _chargeTimer;
+	private float _chargeReadyAt;
+	private float _baseAccel;
+	private readonly HashSet<UnitAgent> _chargeHit = new HashSet<UnitAgent>();
+	public bool IsCharging => _charging;
+
 	[Header("Overthrow Reaction (AI)")]
 	[SerializeField] private bool canReactToOverthrow = true;
 	[Tooltip("Seconds after the countdown starts before the enemy reacts. The warning always triggers a reaction at once.")]
@@ -191,6 +205,7 @@ public class EnemyBase : MonoBehaviour
 			foreach (AnimatorControllerParameter p in _anim.parameters) _animParams.Add(p.name);
 		Overthrow = GetComponent<OverthrowController>();
 		if (Overthrow == null) Overthrow = gameObject.AddComponent<OverthrowController>();
+		_baseAccel = _navAgent.acceleration;
 	}
 
 	private void Update()
@@ -220,9 +235,84 @@ public class EnemyBase : MonoBehaviour
 			_attackTimer = 0f;
 			TransitionToState(EnemyState.Idle);
 		}
+		if (!_charging) TryChargeAI();
+		if (_charging) { UpdateCharge(); return; }
 		UpdateWindUp();
 		UpdateAnimSpeed();
 		HandleStateMachine();
+	}
+
+	public bool IsFrontalToCharge(Vector3 sourcePos)
+	{
+		if (!_charging) return false;
+		Vector3 to = sourcePos - transform.position;
+		to.y = 0f;
+		if (to.sqrMagnitude < 0.01f) return true;
+		return Vector3.Dot(_chargeDir, to.normalized) > BuilderChargeSettings.Active.frontDotThreshold;
+	}
+
+	public void StartCharge(Vector3 dir)
+	{
+		if (currentState == EnemyState.Dead || _charging || IsStunned || IsInterrupted) return;
+		if (Time.time < _chargeReadyAt || !_navAgent.isOnNavMesh) return;
+		BuilderChargeSettings s = BuilderChargeSettings.Active;
+		dir.y = 0f;
+		_chargeDir = dir.sqrMagnitude < 0.01f ? transform.forward : dir.normalized;
+		_charging = true;
+		_chargeTimer = s.maxDuration;
+		_chargeHit.Clear();
+		EndWindUp();
+		_navAgent.isStopped = false;
+		_navAgent.speed = s.speed;
+		_navAgent.acceleration = s.acceleration;
+		Vector3 dest = transform.position + _chargeDir * s.distance;
+		if (NavMesh.SamplePosition(dest, out NavMeshHit h, 6f, NavMesh.AllAreas)) dest = h.position;
+		_navAgent.SetDestination(dest);
+		AttachmentLog.Add("CHARGE start: " + name);
+	}
+
+	private void TryChargeAI()
+	{
+		if (!isBuilder || !chargeAI || currentState != EnemyState.Chasing || _currentTarget == null) return;
+		if (_currentTarget.GetComponent<UnitAgent>() == null) return;
+		BuilderChargeSettings s = BuilderChargeSettings.Active;
+		Vector3 to = _currentTarget.position - transform.position;
+		to.y = 0f;
+		if (to.magnitude < s.aiTriggerMinRange || to.magnitude > s.aiTriggerMaxRange) return;
+		StartCharge(to);
+	}
+
+	private void UpdateCharge()
+	{
+		BuilderChargeSettings s = BuilderChargeSettings.Active;
+		transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(_chargeDir), 20f * Time.deltaTime);
+
+		foreach (UnitAgent u in new List<UnitAgent>(UnitAgent.AllAgents))
+		{
+			if (u == null || u.CurrentStateEnum == UnitState.Dead || _chargeHit.Contains(u)) continue;
+			Vector3 to = u.transform.position - transform.position;
+			to.y = 0f;
+			if (to.magnitude > s.hitRadius + 0.5f * transform.localScale.x || Vector3.Dot(_chargeDir, to.normalized) < 0f) continue;
+			if (u.IsChargeFrontal(transform.position)) continue;   // head-on with a charging Builder: no damage, no interrupt
+			_chargeHit.Add(u);                                       // one impact per troop per charge
+			u.GetThrown(_chargeDir, s.enemyImpactDamage, s.knockback, s.stunSeconds, transform);
+			AttachmentLog.Add("CHARGE hit " + u.name + " (by " + name + ")");
+		}
+
+		_chargeTimer -= Time.deltaTime;
+		bool arrived = !_navAgent.pathPending && _navAgent.remainingDistance <= _navAgent.stoppingDistance + 0.2f;
+		if (_chargeTimer <= 0f || arrived) EndCharge("finished");
+	}
+
+	private void EndCharge(string why)
+	{
+		if (!_charging) return;
+		_charging = false;
+		_chargeReadyAt = Time.time + BuilderChargeSettings.Active.cooldown;
+		if (enemyData != null) _navAgent.speed = enemyData.moveSpeed;
+		_navAgent.acceleration = _baseAccel;
+		AttachmentLog.Add("CHARGE end: " + name + " (" + why + ")");
+		TransitionToState(EnemyState.Idle);
 	}
 
 	private void UpdateOverthrowReaction()
@@ -347,9 +437,15 @@ public class EnemyBase : MonoBehaviour
 	private void HandleDamaged(DamageInfo info)
 	{
 		AnimTrigger("Hit");
+		bool frontalCharge = false;
+		if (_charging && info.attackerReference != null)
+		{
+			frontalCharge = IsFrontalToCharge(info.attackerReference.position);
+			if (!frontalCharge) EndCharge("interrupted from side/rear");
+		}
 		if (info.causesFear && fearHitsToFlee > 0) RegisterFear(info.attackerReference);
 		// Only a true Heavy hit staggers. Light never does, and Attachment never does (it hits every second).
-		if (info.attackType == AttackType.Heavy && info.interruptSeconds > 0f) Interrupt(info.interruptSeconds);
+		if (info.attackType == AttackType.Heavy && info.interruptSeconds > 0f && !(frontalCharge && !BuilderChargeSettings.Active.frontalHeavyCanStun)) Interrupt(info.interruptSeconds);
 		if (info.attackerReference == null) return;
 		_lastAttacker = info.attackerReference;
 		if (alertAfterHit > 0f && currentState == EnemyState.Idle && _alertAt < 0f)
@@ -536,6 +632,7 @@ public class EnemyBase : MonoBehaviour
 	public void Interrupt(float seconds)
 	{
 		if (currentState == EnemyState.Dead || IsStunned) return;
+		EndCharge("interrupted");
 		_interruptedUntil = Mathf.Max(_interruptedUntil, Time.time + seconds);
 		_wasInterrupted = true;
 		_attackTimer = 0f;
@@ -631,6 +728,11 @@ public class EnemyBase : MonoBehaviour
 	public void Knockback(Vector3 dir, float distance)
 	{
 		if (currentState == EnemyState.Dead) return;
+		if (_charging)
+		{
+			if (Vector3.Dot(_chargeDir, -dir.normalized) > BuilderChargeSettings.Active.frontDotThreshold) return;   // frontal: no knockback while charging
+			EndCharge("knocked from side/rear");
+		}
 		ReleasePoint();
 		DetachFromTroop();
 		StartCoroutine(KnockbackRoutine(dir.normalized, distance * knockbackMultiplier));
@@ -727,6 +829,7 @@ public class EnemyBase : MonoBehaviour
 	public void Stun(float seconds)
 	{
 		if (currentState == EnemyState.Dead) return;
+		EndCharge("stunned");
 		bool already = IsStunned;
 		_stunnedUntil = Mathf.Max(_stunnedUntil, Time.time + seconds);
 		_wasStunned = true;
@@ -878,6 +981,7 @@ public class EnemyBase : MonoBehaviour
 
 	private void Die()
 	{
+		_charging = false;
 		EndWindUp();
 		AnimTrigger("Die");
 		ReleaseTroop();

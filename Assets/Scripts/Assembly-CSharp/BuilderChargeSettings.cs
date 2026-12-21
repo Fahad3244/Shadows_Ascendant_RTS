@@ -25,6 +25,12 @@ public class BuilderChargeSettings : ScriptableObject
     [Tooltip("UNCONFIRMED by design: should a frontal heavy hit still stun the charging Builder? Off = no stun, no knockback.")]
     public bool frontalHeavyCanStun = false;
 
+    [Header("Enemy Builder (AI)")]
+    public float aiTriggerMinRange = 6f;
+    public float aiTriggerMaxRange = 16f;
+    [Tooltip("Enemy charge damage to troops hit. Spec only asks for knockback + stun, so 0.")]
+    public float enemyImpactDamage = 0f;
+
     private static BuilderChargeSettings _active;
     public static BuilderChargeSettings Active
     {

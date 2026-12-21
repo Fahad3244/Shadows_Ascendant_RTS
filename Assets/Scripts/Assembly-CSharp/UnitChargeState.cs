@@ -74,6 +74,7 @@ public class UnitChargeState : UnitStateBase
             to.y = 0f;
             float reach = s.hitRadius + 0.5f * e.transform.localScale.x;
             if (to.magnitude > reach || Vector3.Dot(_dir, to.normalized) < 0f) continue;
+            if (e.IsFrontalToCharge(p)) continue;   // enemy Builder charging at us: we're in its front arc, no impact either way
             _hit.Add(e);   // one impact per unit per charge
             e.Stun(s.stunSeconds);
             e.Knockback(_dir, s.knockback);
@@ -99,6 +100,7 @@ public class UnitChargeState : UnitStateBase
 
     public override void Exit()
     {
+        if (!_ending) AttachmentLog.Add("CHARGE end: " + _agent.name + " (interrupted: stunned or hit from side/rear)");
         if (_health != null) _health.OnDamaged -= OnDamaged;
         _health = null;
         _agent.ApplyMovementDynamics();

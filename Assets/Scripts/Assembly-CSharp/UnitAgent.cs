@@ -72,6 +72,15 @@ public class UnitAgent : MonoBehaviour
 
 	public UnitState CurrentStateEnum { get; private set; }
 
+	public static readonly List<UnitAgent> AllAgents = new List<UnitAgent>();
+	private void OnEnable() { if (!AllAgents.Contains(this)) AllAgents.Add(this); }
+	private void OnDisable() { AllAgents.Remove(this); }
+
+	public bool IsChargeFrontal(Vector3 sourcePos)
+	{
+		return IsCharging && ((UnitChargeState)_states[UnitState.Charging]).IsFrontal(sourcePos);
+	}
+
 	public NavMeshAgent NavAgent { get; private set; }
 
 	public PlayerUnitManager Manager { get; private set; }
@@ -341,14 +350,14 @@ public class UnitAgent : MonoBehaviour
 			if (source != null && cs.IsFrontal(source.position) && !bs.frontalHeavyCanStun)
 			{
 				// frontal hit while charging: no knockback, no stun, no interrupt. Health still goes down.
-				_health.TakeDamage(new DamageInfo { amount = damage, attackerReference = source, type = DamageType.Normal, attackType = AttackType.Heavy });
+				if (damage > 0f) _health.TakeDamage(new DamageInfo { amount = damage, attackerReference = source, type = DamageType.Normal, attackType = AttackType.Heavy });
 				return;
 			}
 		}
 		ClearReservation(DetachCause.Thrown);
 		((UnitStunnedState)_states[UnitState.Stunned]).Setup(direction, knockback, stunSeconds);
 		ChangeState(UnitState.Stunned);
-		_health.TakeDamage(new DamageInfo { amount = damage, attackerReference = source, type = DamageType.Normal, attackType = AttackType.Heavy });
+		if (damage > 0f) _health.TakeDamage(new DamageInfo { amount = damage, attackerReference = source, type = DamageType.Normal, attackType = AttackType.Heavy });
 	}
 
 	public void Despawn()
