@@ -5,6 +5,7 @@ using UnityEngine.AI;
 public class UnitChargeState : UnitStateBase
 {
     private Vector3 _dir = Vector3.forward;
+    private float _maxDist = -1f;
     private float _timer;
     private bool _ending;
     private readonly HashSet<EnemyBase> _hit = new HashSet<EnemyBase>();
@@ -15,8 +16,9 @@ public class UnitChargeState : UnitStateBase
 
     public UnitChargeState(UnitAgent agent) : base(agent) { }
 
-    public void Setup(Vector3 dir)
+    public void Setup(Vector3 dir, float maxDist = -1f)
     {
+        _maxDist = maxDist;
         dir.y = 0f;
         _dir = dir.sqrMagnitude < 0.01f ? _agent.transform.forward : dir.normalized;
     }
@@ -40,7 +42,7 @@ public class UnitChargeState : UnitStateBase
         nav.stoppingDistance = 0.1f;
         _agent.ApplyMovementDynamics(s.speed, s.acceleration);
 
-        Vector3 dest = _agent.transform.position + _dir * s.distance;
+        Vector3 dest = _agent.transform.position + _dir * (_maxDist > 0f ? Mathf.Min(s.distance, _maxDist) : s.distance);
         if (NavMesh.SamplePosition(dest, out NavMeshHit h, 6f, NavMesh.AllAreas)) dest = h.position;
         if (nav.isOnNavMesh) nav.SetDestination(dest);
 

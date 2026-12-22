@@ -173,11 +173,11 @@ public class UnitAgent : MonoBehaviour
 	public bool IsReturning => CurrentStateEnum == UnitState.Returning;
 	public bool IsCharging => CurrentStateEnum == UnitState.Charging;
 
-	public void StartCharge(Vector3 dir)
+	public void StartCharge(Vector3 dir, float maxDist = -1f)
 	{
 		if (CurrentStateEnum == UnitState.Dead || CurrentStateEnum == UnitState.Stunned || IsCharging) return;
 		ClearReservation();
-		((UnitChargeState)_states[UnitState.Charging]).Setup(dir);
+		((UnitChargeState)_states[UnitState.Charging]).Setup(dir, maxDist);
 		ChangeState(UnitState.Charging);
 	}
 

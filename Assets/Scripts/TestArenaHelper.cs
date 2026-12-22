@@ -22,8 +22,11 @@ public class TestArenaHelper : MonoBehaviour
 
     private void Update()
     {
-        for (int i = 0; i < spawns.Length && i < 10; i++)
+        for (int i = 0; i < spawns.Length && i < 9; i++)
             if (Input.GetKeyDown(KeyCode.F1 + i)) Teleport(spawns[i]);
+
+        // 10th station (S9) uses 0 because F10 is taken by screen recording
+        if (spawns.Length > 9 && Input.GetKeyDown(KeyCode.Alpha0)) Teleport(spawns[9]);
 
         if (Input.GetKeyDown(KeyCode.F12))
             SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);

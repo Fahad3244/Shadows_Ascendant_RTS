@@ -121,6 +121,11 @@ public class EnemyBase : MonoBehaviour
 	[Header("Target Priority")]
 	[SerializeField] private float retargetCooldown = 1.5f;
 
+	[Header("Leash")]
+	[Tooltip("Max distance from its start point an enemy keeps chasing. Past it, it walks home. 0 = unlimited (old behaviour).")]
+	[SerializeField] private float chaseLeash = 20f;
+	private bool _goingHome;
+
 	[Header("Builder (enemy charge)")]
 	[Tooltip("This enemy is a Builder: it can charge at troops. Charge numbers come from BuilderChargeSettings.")]
 	[SerializeField] private bool isBuilder = false;
@@ -208,6 +213,32 @@ public class EnemyBase : MonoBehaviour
 		_baseAccel = _navAgent.acceleration;
 	}
 
+	private bool UpdateLeash()
+	{
+		if (chaseLeash <= 0f || enemyData == null) return false;
+		Vector3 off = transform.position - _startPos;
+		off.y = 0f;
+
+		if (_goingHome)
+		{
+			if (_myAttachableSelf.AttachedCount > 0 || off.magnitude <= Mathf.Max(2f, enemyData.patrolRadius + 1f))
+			{
+				_goingHome = false;
+				return false;
+			}
+			if (_navAgent.isOnNavMesh) { _navAgent.isStopped = false; _navAgent.SetDestination(_startPos); }
+			return true;   // skip the AI while walking home
+		}
+
+		if (currentState == EnemyState.Chasing && off.magnitude > chaseLeash && _myAttachableSelf.AttachedCount == 0)
+		{
+			_goingHome = true;
+			TransitionToState(EnemyState.Idle);
+			AttachmentLog.Add(name + " gave up the chase, going home");
+		}
+		return false;
+	}
+
 	private void Update()
 	{
 		if (currentState == EnemyState.Dead) return;
@@ -237,6 +268,7 @@ public class EnemyBase : MonoBehaviour
 		}
 		if (!_charging) TryChargeAI();
 		if (_charging) { UpdateCharge(); return; }
+		if (UpdateLeash()) return;
 		UpdateWindUp();
 		UpdateAnimSpeed();
 		HandleStateMachine();
@@ -251,7 +283,7 @@ public class EnemyBase : MonoBehaviour
 		return Vector3.Dot(_chargeDir, to.normalized) > BuilderChargeSettings.Active.frontDotThreshold;
 	}
 
-	public void StartCharge(Vector3 dir)
+	public void StartCharge(Vector3 dir, float maxDist = -1f)
 	{
 		if (currentState == EnemyState.Dead || _charging || IsStunned || IsInterrupted) return;
 		if (Time.time < _chargeReadyAt || !_navAgent.isOnNavMesh) return;
@@ -265,7 +297,7 @@ public class EnemyBase : MonoBehaviour
 		_navAgent.isStopped = false;
 		_navAgent.speed = s.speed;
 		_navAgent.acceleration = s.acceleration;
-		Vector3 dest = transform.position + _chargeDir * s.distance;
+		Vector3 dest = transform.position + _chargeDir * (maxDist > 0f ? Mathf.Min(s.distance, maxDist) : s.distance);
 		if (NavMesh.SamplePosition(dest, out NavMeshHit h, 6f, NavMesh.AllAreas)) dest = h.position;
 		_navAgent.SetDestination(dest);
 		AttachmentLog.Add("CHARGE start: " + name);
@@ -279,7 +311,7 @@ public class EnemyBase : MonoBehaviour
 		Vector3 to = _currentTarget.position - transform.position;
 		to.y = 0f;
 		if (to.magnitude < s.aiTriggerMinRange || to.magnitude > s.aiTriggerMaxRange) return;
-		StartCharge(to);
+		StartCharge(to, to.magnitude + 1.5f);
 	}
 
 	private void UpdateCharge()

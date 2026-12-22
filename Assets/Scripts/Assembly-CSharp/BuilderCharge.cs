@@ -32,9 +32,8 @@ public class BuilderCharge : MonoBehaviour
         PlayerTargetingManager ptm = FindObjectOfType<PlayerTargetingManager>();
         if (pc == null || pool == null) return;
 
-        Vector3 dir = pc.transform.forward;
-        if (ptm != null && ptm.CurrentTarget != null && (ptm.CurrentTarget as Object) != null)
-            dir = ptm.CurrentTarget.GetTransform().position - pc.transform.position;
+        bool hasTarget = ptm != null && ptm.CurrentTarget != null && (ptm.CurrentTarget as Object) != null;
+        Vector3 targetPos = hasTarget ? ptm.CurrentTarget.GetTransform().position : Vector3.zero;
 
         List<UnitAgent> builders = new List<UnitAgent>();
         foreach (UnitAgent a in pool.ActiveAgents)
@@ -48,9 +47,13 @@ public class BuilderCharge : MonoBehaviour
         _readyAt = Time.time + BuilderChargeSettings.Active.cooldown;
         foreach (UnitAgent b in builders)
         {
-            Vector3 d = dir;
-            if (ptm == null || ptm.CurrentTarget == null) d = pc.transform.forward;
-            b.StartCharge(d);
+            if (hasTarget)
+            {
+                Vector3 to = targetPos - b.transform.position;
+                to.y = 0f;
+                b.StartCharge(to, to.magnitude + 3f);   // each Builder aims at the target and stops just past it
+            }
+            else b.StartCharge(pc.transform.forward);
         }
     }
 }

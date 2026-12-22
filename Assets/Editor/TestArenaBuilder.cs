@@ -180,7 +180,7 @@ public static partial class TestArenaBuilder
         Transform hub = Station("Hub", 0f, 0f, "HUB",
             "Walk to a station with its F key. Stand on a green pad to read what to test.\n" +
             "F2 Targeting   F3 Sweep   F4 Hostiles   F5 Carry + Waypoints\n" +
-            "F6 Breakables   F7 Pickups   F8 Failures   F9 Combat   F10 Overthrow + Charge\n" +
+            "F6 Breakables   F7 Pickups   F8 Failures   F9 Combat   0 Overthrow + Charge\n" +
             "F1 back to Hub   F12 reset the station   H hide controls   G combat debug panel");
         Disc(hub, "HubDisc", 0f, -27f, 3f, new Color(0.3f, 0.6f, 1f));
     }
